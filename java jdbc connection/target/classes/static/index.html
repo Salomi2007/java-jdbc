@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz Battle Game</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+        .container { text-align: center; }
+        .quiz-section { margin: 20px 0; padding: 20px; border: 1px solid #ddd; border-radius: 8px; }
+        button { padding: 10px 20px; margin: 5px; font-size: 16px; cursor: pointer; }
+        .option { display: block; margin: 10px 0; padding: 10px; background: #f0f0f0; border: none; width: 100%; }
+        .option:hover { background: #e0e0e0; }
+        .score { font-size: 24px; font-weight: bold; color: #2196F3; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Quiz Battle Game</h1>
+        
+        <div id="joinSection" class="quiz-section">
+            <h2>Join Game</h2>
+            <input type="text" id="playerName" placeholder="Enter your name" />
+            <button onclick="joinGame()">Join Game</button>
+        </div>
+        
+        <div id="gameSection" class="quiz-section hidden">
+            <div class="score">Score: <span id="score">0</span></div>
+            <h3>Select Quiz Type:</h3>
+            <button onclick="startQuiz('general')">General Knowledge</button>
+            <button onclick="startQuiz('science')">Science Quiz</button>
+        </div>
+        
+        <div id="questionSection" class="quiz-section hidden">
+            <h3 id="questionText"></h3>
+            <div id="options"></div>
+            <div>Time: <span id="timer">0</span>s</div>
+        </div>
+        
+        <div id="resultSection" class="quiz-section hidden">
+            <h3 id="resultText"></h3>
+            <p id="pointsEarned"></p>
+            <button onclick="nextQuestion()">Next Question</button>
+        </div>
+    </div>
+
+    <script>
+        let sessionId = null;
+        let currentQuestion = null;
+        let startTime = 0;
+        let currentQuizType = 'general';
+        let timerInterval = null;
+
+        async function joinGame() {
+            const name = document.getElementById('playerName').value;
+            if (!name) return alert('Please enter your name');
+            
+            const response = await fetch('/api/game/join', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name })
+            });
+            
+            const data = await response.json();
+            sessionId = data.sessionId;
+            
+            document.getElementById('joinSection').classList.add('hidden');
+            document.getElementById('gameSection').classList.remove('hidden');
+        }
+
+        async function startQuiz(type) {
+            currentQuizType = type;
+            await loadQuestion();
+        }
+
+        async function loadQuestion() {
+            const response = await fetch(`/api/game/question/${currentQuizType}`);
+            const data = await response.json();
+            
+            if (data.error) {
+                alert(data.error);
+                return;
+            }
+            
+            currentQuestion = data;
+            startTime = Date.now();
+            
+            document.getElementById('gameSection').classList.add('hidden');
+            document.getElementById('questionSection').classList.remove('hidden');
+            document.getElementById('resultSection').classList.add('hidden');
+            
+            document.getElementById('questionText').textContent = data.question;
+            
+            const optionsDiv = document.getElementById('options');
+            optionsDiv.innerHTML = '';
+            
+            data.options.forEach(option => {
+                const button = document.createElement('button');
+                button.className = 'option';
+                button.textContent = option;
+                button.onclick = () => submitAnswer(option);
+                optionsDiv.appendChild(button);
+            });
+            
+            startTimer();
+        }
+
+        function startTimer() {
+            let seconds = 0;
+            timerInterval = setInterval(() => {
+                seconds++;
+                document.getElementById('timer').textContent = seconds;
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+        }
+
+        async function submitAnswer(answer) {
+            stopTimer();
+            const responseTime = Date.now() - startTime;
+            
+            const response = await fetch('/api/game/answer', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    sessionId,
+                    answer,
+                    correctAnswer: currentQuestion.correctAnswer,
+                    quizType: currentQuizType,
+                    responseTime
+                })
+            });
+            
+            const result = await response.json();
+            
+            document.getElementById('questionSection').classList.add('hidden');
+            document.getElementById('resultSection').classList.remove('hidden');
+            
+            document.getElementById('resultText').textContent = 
+                result.correct ? 'Correct!' : 'Wrong!';
+            document.getElementById('pointsEarned').textContent = 
+                `Points earned: ${result.points}`;
+            document.getElementById('score').textContent = result.totalScore;
+        }
+
+        function nextQuestion() {
+            document.getElementById('resultSection').classList.add('hidden');
+            document.getElementById('gameSection').classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
